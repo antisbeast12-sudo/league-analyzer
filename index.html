@@ -832,6 +832,10 @@ function historyAnalysis(raw, A) {
     repl[si] = rp;
   });
   const sIdx = {}; H.forEach((h, i) => sIdx[+h.season] = i);
+  // first roster (and week) a player appears on in a season's matchups
+  const firstOn = (si, pid) => { const mu = H[si].mu; if (!mu) return null; let best = null;
+    for (const [rid, R] of Object.entries(mu)) { const e = R[pid]; if (!e) continue; for (let w = 1; w <= 18; w++) if (bitOn(e[0], w)) { if (!best || w < best[1]) best = [+rid, w]; break; } }
+    return best; };
   // what a player gave one owner from (season, week) on: weeks on the roster, starts, points over replacement while started,
   // and today's value if he is still there. Ends the first week he is off the roster (one week of grace at the start).
   const tenure = (uid, pid, si0, w0) => {
@@ -894,10 +898,18 @@ function historyAnalysis(raw, A) {
     // A traded pick is credited to whoever held it at the draft: the draft's own traded-pick list (round and
     // original team -> holder) wins, then Sleeper's roster_id on the pick, then picked_by.
     const drafter = (pk, d) => {
-      const orig = d && d.s2r && d.s2r[pk.sl] != null ? +d.s2r[pk.sl] : null;
+      // the slot's original team: slot_to_roster_id when Sleeper gives it, else draft_order (user -> slot)
+      let orig = d && d.s2r && d.s2r[pk.sl] != null ? +d.s2r[pk.sl] : null;
+      if (orig == null && d && d.order) { const u = Object.keys(d.order).find(k => +d.order[k] === +pk.sl); const r = u && h.rosters.find(x => x.owner_id === u); if (r) orig = r.roster_id; }
       const tp = orig != null && d.tp ? d.tp.find(t => t[0] === pk.rd && +t[1] === orig) : null;
       const rid = tp ? +tp[2] : orig != null && d.tp && d.tp.length ? orig : pk.r;
-      return r2u[rid] || r2u[pk.r] || (pk.by && Object.values(r2u).includes(pk.by) ? pk.by : null);
+      const byData = r2u[rid] || r2u[pk.r] || (pk.by && Object.values(r2u).includes(pk.by) ? pk.by : null);
+      // Sleeper's draft record can be wrong (commissioner-run drafts, rosters fixed by hand). If the player first shows
+      // up on another team's roster that season and no trade, waiver or free-agent move of his explains it, the team
+      // he actually landed on drafted him.
+      const fo = firstOn(si, pk.p);
+      if (fo && r2u[fo[0]] && r2u[fo[0]] !== byData && !h.tx.some(t => (t.w || 0) <= fo[1] && (pk.p in t.a || pk.p in (t.d || {})))) return r2u[fo[0]];
+      return byData;
     };
     // every draft for the Drafts tab (startup included): each pick's outcome for the team that made it
     for (const d of h.drafts) {
