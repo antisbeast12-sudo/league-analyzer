@@ -186,7 +186,7 @@ footer{margin:48px 0 32px}
   <div id="status" role="status"></div>
   <details id="pastebox">
    <summary>League won't load? Paste it instead</summary>
-   <p style="font-size:14px">Inside Claude this page can't call Sleeper directly. Open each link below (swap in your league ID), select all, copy, and paste them one after another into the box. The order doesn't matter.</p>
+   <p style="font-size:14px">If live loading is blocked (for example inside the Claude app), open each link below (swap in your league ID), select all, copy, and paste them one after another into the box. The order doesn't matter.</p>
    <ol id="links"></ol>
    <textarea id="paste" placeholder="Paste the Sleeper responses here"></textarea>
    <div class="load" style="margin-top:8px"><button type="button" id="goPaste" class="pri">Analyze pasted league</button></div>
@@ -1113,7 +1113,7 @@ $('f').addEventListener('submit', async e => {
   try { use(await live(id), 'Loaded live from Sleeper.'); }
   catch (err) {
     if (have) { use(have, 'Showing the copy saved in this page (couldn\'t reach Sleeper live).'); return; }
-    S_(String(err.message).startsWith('HTTP') || err.message === 'not found' ? 'Sleeper didn\'t find that league. Check the ID.' : 'This page can\'t reach Sleeper from here. Use "Paste it instead" below, or ask Claude to add your league to the page.', true);
+    S_(String(err.message).startsWith('HTTP') || err.message === 'not found' ? 'Sleeper didn\'t find that league. Check the ID.' : 'Couldn\'t reach Sleeper. Check your connection and try again, or use "Paste it instead" below.', true);
     $('pastebox').open = true;
   }
 });
