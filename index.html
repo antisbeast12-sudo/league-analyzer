@@ -89,7 +89,7 @@ section{padding:34px 0 6px}
 section>h2{display:flex;align-items:center;gap:10px}
 section>h2::before{content:"";width:6px;height:1em;border-radius:3px;background:linear-gradient(var(--acc),var(--vio))}
 .pt{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;padding:1px 7px;border-radius:99px;color:#fff;vertical-align:1px}
-.pt.pQB{background:var(--cQB)}.pt.pRB{background:var(--cRB)}.pt.pWR{background:var(--cWR)}.pt.pTE{background:var(--cTE);color:#1a1300}
+.pt.pQB{background:var(--cQB)}.pt.pRB{background:var(--cRB)}.pt.pWR{background:var(--cWR)}.pt.pTE{background:var(--cTE);color:#1a1300}.pt.pK,.pt.pDEF{background:#64748b;color:#fff}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap}
@@ -1242,7 +1242,8 @@ document.addEventListener('click', e => {
   if (pl && !e.target.closest('button:not([data-pid])')) { playerCard(pl.dataset.pid); }
 });
 // ---------------------------------------------------------------- lineup helper (this week's projections)
-const SLOT_NAME = {QB:'QB', RB:'RB', WR:'WR', TE:'TE', FLEX:'FLEX', WRRB_FLEX:'W/R', REC_FLEX:'W/T', SUPER_FLEX:'SF'};
+const KD = ['K', 'DEF'];
+const SLOT_NAME = {K:'K', DEF:'DEF', QB:'QB', RB:'RB', WR:'WR', TE:'TE', FLEX:'FLEX', WRRB_FLEX:'W/R', REC_FLEX:'W/T', SUPER_FLEX:'SF'};
 // Live results for the projection week: game status from Sleeper's schedule, points from the league's
 // matchups (league scoring) or, for the sample league, Sleeper's weekly stats scored with the league settings.
 const WL = {};
@@ -1253,14 +1254,15 @@ async function loadWkLive(A) {
   const B = 'https://api.sleeper.app';
   const j = async u => { const r = await fetch(u, {cache: 'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
   try {
-    const [sched, stats, mus] = await Promise.all([
+    const [sched, stats, mus, proj] = await Promise.all([
       j(`${B}/schedule/nfl/regular/${W.season}`),
       j(`${B}/v1/stats/nfl/regular/${W.season}/${W.week}`).catch(() => ({})),
-      /^\d+$/.test(lid) ? j(`${B}/v1/league/${lid}/matchups/${W.week}`).catch(() => null) : Promise.resolve(null)]);
+      /^\d+$/.test(lid) ? j(`${B}/v1/league/${lid}/matchups/${W.week}`).catch(() => null) : Promise.resolve(null),
+      j(`${B}/v1/projections/nfl/regular/${W.season}/${W.week}`).catch(() => ({}))]);
     const status = {}, opp = {};
     for (const g of sched || []) if (+g.week === +W.week) { status[g.home] = status[g.away] = g.status; opp[g.home] = g.away; opp[g.away] = '@' + g.home; }
     const mp = {}; for (const m of mus || []) mp[m.roster_id] = m;
-    WL[key] = {ok: true, status, opp, stats: stats || {}, mp, at: new Date()};
+    WL[key] = {ok: true, status, opp, stats: stats || {}, proj: proj || {}, mp, at: new Date()};
   } catch (e) { WL[key] = {ok: false, err: String(e.message || e)}; }
   return WL[key];
 }
@@ -1275,6 +1277,13 @@ function wkInfo(p, A, t) {
     const act = pp != null ? +pp : st ? pts({...st, ['bonus_rec_' + String(p.p).toLowerCase()]: st.rec || 0}, A.S.sc) : 0;
     return {pts: act, raw: act, actual: true, final: gs === 'complete', locked: true, opp: r ? r[1] : String(L.opp[sch] || '').replace(/^@/, ''), proj: r ? r[0] || 0 : null,
       why: (gs === 'complete' ? 'final' : 'in progress') + (r && r[0] ? `, projected ${(+r[0]).toFixed(1)}` : '') + ((!st || !st.gp) && !pp ? ', did not play' : ''), prk: null, team: tm};
+  }
+  if (KD.includes(p.p)) {
+    if (!L || L.loading) return {pts: 0, opp: '', why: 'loading Sleeper projection…'};
+    if (!L.ok) return {pts: 0, opp: '', why: 'no Sleeper projection (couldn\'t reach Sleeper)'};
+    if (tm && !L.status[sch]) return {pts: 0, opp: '', why: 'bye this week', out: true};
+    const pj = L.proj[p.id];
+    return {pts: pj ? pts(pj, A.S.sc) : 0, opp: String(L.opp[sch] || '').replace(/^@/, ''), why: pj ? "Sleeper's projection, in this league's scoring" : 'no Sleeper projection', team: tm};
   }
   if (!r) return {pts: 0, opp: '', why: L && L.ok && tm && !L.status[sch] ? 'bye this week' : W.teams.length && p.t && !W.teams.includes(p.t) && !(W.played || []).includes(p.t) ? 'bye this week' : 'not projected: ruled out or no role this week', out: true};
   const [pts_, opp, inj, wx, pm, rm, imp, prk, crowd, model] = r;
@@ -1294,18 +1303,21 @@ function renderLineup(A, t) {
   luCur = [A, t];
   const L = wkLiveFor(A);
   if (!L) loadWkLive(A).then(() => { if (luCur && luCur[0] === A && luCur[1] === t) renderLineup(A, t); });
-  const S = A.S, ps = t.players.filter(p => POS.includes(p.p)).map(p => ({...p, wk: wkInfo(p, A, t)})).map(p => ({...p, wp: p.wk ? p.wk.pts : 0}));
+  const S = A.S, rp = S.lg.roster_positions || [], kdn = {K: rp.filter(x => x === 'K').length, DEF: rp.filter(x => x === 'DEF').length};
+  const ps = t.players.filter(p => POS.includes(p.p) || (KD.includes(p.p) && kdn[p.p])).map(p => ({...p, wk: wkInfo(p, A, t)})).map(p => ({...p, wp: p.wk ? p.wk.pts : 0}));
   const m = L && L.ok ? L.mp[t.rid] : null;
   const ros = (A.raw.rosters || []).find(r => r.roster_id === t.rid);
   const cur = ((m && m.starters) || (ros && ros.starters) || []).filter(id => id && id !== '0');
   const curSet = new Set(cur);
   // players whose game has started are locked: starters keep their slot, bench players can't come in
   const lockedStart = ps.filter(p => p.wk && p.wk.locked && curSet.has(p.id));
-  const left = {...S.slots}, fixed = [];
-  const order = [...FILL].sort((a, b) => ELIG[a].length - ELIG[b].length);
-  for (const p of lockedStart) { const sl = order.find(s => left[s] > 0 && ELIG[s].includes(p.p)); if (sl) { left[sl]--; fixed.push({...p, slot: sl}); } }
+  const EX = {...ELIG, K: ['K'], DEF: ['DEF']}, FX = [...FILL, 'K', 'DEF'];
+  const left = {...S.slots, ...kdn}, fixed = [];
+  const order = [...FX].sort((a, b) => EX[a].length - EX[b].length);
+  for (const p of lockedStart) { const sl = order.find(s => left[s] > 0 && EX[s].includes(p.p)); if (sl) { left[sl]--; fixed.push({...p, slot: sl}); } }
   const free = ps.filter(p => !(p.wk && p.wk.locked));
-  const best = [...fixed, ...lineup(free, left, 'wp')].sort((a, b) => FILL.indexOf(a.slot) - FILL.indexOf(b.slot));
+  const kdPick = KD.flatMap(k => free.filter(p => p.p === k).sort((a, b) => b.wp - a.wp).slice(0, left[k] || 0).map(p => ({...p, slot: k})));
+  const best = [...fixed, ...lineup(free, left, 'wp'), ...kdPick].sort((a, b) => FX.indexOf(a.slot) - FX.indexOf(b.slot));
   const bestIds = new Set(best.map(p => p.id)), total = best.reduce((a, p) => a + p.wp, 0);
   const curTotal = cur.reduce((a, id) => { const p = ps.find(x => x.id === id); return a + (p ? p.wp : 0); }, 0);
   const done = best.filter(p => p.wk && p.wk.actual), banked = done.reduce((a, p) => a + p.wp, 0);
