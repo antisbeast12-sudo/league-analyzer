@@ -364,11 +364,8 @@ function fill(lists, slots, teams) {
 }
 
 // ---------------------------------------------------------------- player values for one league
-// The model's values are seasons of points over replacement, which makes the middle of the market very steep
-// (a rank-100 player is worth 1/7 of the top). Dynasty markets price the middle higher, so every value on the page
-// (players, rookies, picks) goes through one power curve that keeps the order and the top but compresses ratios.
-const FLAT_REF = 500, FLAT_G = .75;
-const FLAT = v => v > 0 ? FLAT_REF * Math.pow(v / FLAT_REF, FLAT_G) : 0;
+// value curve hook: identity (a flatter curve was tried and reverted; values are the model's own)
+const FLAT = v => v > 0 ? v : 0;
 function valuePlayers(S) {
   const ratio = {}, rpos = {};
   for (const pos of POS) {
