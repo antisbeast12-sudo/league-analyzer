@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dynasty league analyzer</title>
@@ -528,7 +529,8 @@ function pickModel(S, teams, raw, PV) {
     const [y, rd, orig] = k.split('|').map(Number); const yi = years.indexOf(y);
     picks.push({y, rd, orig, owner, yi, slot: yi === 0 ? projSlot[orig] : null, tier: yi > 0 ? ['early','mid','late'][tier[yi][orig] ?? 1] : null, v: value(yi, rd, orig)});
   }
-  return {picks, years, projSlot, known, frac, slotVal, nextVal, avgRound, disc, N, R, ovr, rk, ryi, RV};
+  const futVal = (rd, yi, k) => classAdj[yi] * ((yi === 1 ? .75 : .6) * tierVal(rd, yi, k) + (yi === 1 ? .25 : .4) * avgRound(rd, yi)) * disc[yi];
+  return {picks, years, projSlot, known, frac, slotVal, nextVal, avgRound, futVal, disc, N, R, ovr, rk, ryi, RV};
 }
 
 // ---------------------------------------------------------------- team analysis
@@ -1335,14 +1337,14 @@ function renderTeam(t, A) {
 
 function renderPicks(A) {
   const {PM, S} = A, N = PM.N, R = PM.R;
-  $('picknote').textContent = `${S.sf ? 'Superflex' : '1QB'} consensus by overall rookie pick, re-cut for ${N} teams and put on the same scale as player values. ${PM.years[0]} slots are ${PM.known ? 'the real draft order' : `projected from ${PM.frac > 0 ? 'the standings and ' : ''}roster strength (worst team picks first)`}; later years are projected early, mid or late from the original team's outlook (weakest third picks early), blended toward the round average the further out they are, with half the consensus delay discount.${PM.years.some((y,i)=>PM.ovr(i)) ? ` ${PM.years.filter((y,i)=>PM.ovr(i)).join(', ')} values come from ${D.picks.override_source}.` : ''}${PM.ryi >= 0 && PM.rk(PM.ryi) ? ` ${PM.years[PM.ryi]} pick values come from the prospect model: each prospect is re-scored for this league's scoring, lineup and size, then the rookie draft is simulated, so they differ by format. Later years use that slot curve with the delay discount.` : ''}`;
+  $('picknote').textContent = `${S.sf ? 'Superflex' : '1QB'} consensus by overall rookie pick, re-cut for ${N} teams and put on the same scale as player values. ${PM.years[0]} slots are ${PM.known ? 'the real draft order' : `projected from ${PM.frac > 0 ? 'the standings and ' : ''}roster strength (worst team picks first)`}; later years are projected early, mid or late from the original team's outlook (weakest third picks early), blended toward the round average the further out they are, with half the consensus delay discount.${PM.years.some((y,i)=>PM.ovr(i)) ? ` ${PM.years.filter((y,i)=>PM.ovr(i)).join(', ')} values come from ${D.picks.override_source}.` : ''}${PM.ryi >= 0 && PM.rk(PM.ryi) ? ` ${PM.years[PM.ryi]} pick values come from the prospect model: each prospect is re-scored for this league's scoring, lineup and size, then the rookie draft is simulated, so they differ by format.` : ''}`;
   const maxCols = Math.min(N, 16);
   const hmax = Math.max(1, classAdj[0]*PM.slotVal(1, 0));
   const heat = v => `<td class="num heat" style="background:color-mix(in srgb, var(--acc) ${Math.round(Math.min(1, v/hmax)*55)}%, transparent)">${f0(v)}</td>`;
-  let h = `<thead><tr><th>${PM.years[0]} round</th>${Array.from({length:maxCols},(_,j)=>`<th class="num">.${String(j+1).padStart(2,'0')}</th>`).join('')}<th class="num">${PM.years[1]}</th><th class="num">${PM.years[2]}</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th>${PM.years[0]} round</th>${Array.from({length:maxCols},(_,j)=>`<th class="num">.${String(j+1).padStart(2,'0')}</th>`).join('')}${[1,2].map(yi => ['early','mid','late'].map(t => `<th class="num">${PM.years[yi]}<div class="note" style="font-weight:400">${t}</div></th>`).join('')).join('')}</tr></thead><tbody>`;
   for (let rd = 1; rd <= R; rd++) {
     h += `<tr><td><b>${ord(rd)}</b></td>` + Array.from({length:maxCols},(_,j)=>heat(classAdj[0]*PM.slotVal((rd-1)*N+j+1, 0))).join('') +
-      heat(classAdj[1]*PM.avgRound(rd,1)*PM.disc[1]) + heat(classAdj[2]*PM.avgRound(rd,2)*PM.disc[2]) + '</tr>';
+      [1,2].map(yi => [0,1,2].map(k => heat(PM.futVal(rd, yi, k))).join('')).join('') + '</tr>';
   }
   $('pickgrid').innerHTML = h + '</tbody>';
   // projected rookie draft for the prospect class, in this league's settings
