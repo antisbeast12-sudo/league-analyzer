@@ -161,6 +161,17 @@ ul.pts li{margin:0 0 8px}
 .card{border-top:3px solid var(--vio)}
 .card:nth-child(3n+2){border-top-color:var(--cRB)}.card:nth-child(3n){border-top-color:var(--cWR)}
 .prow{transition:transform .12s,box-shadow .12s}.prow:hover{transform:translateY(-1px);box-shadow:0 6px 18px #0000001a}
+dialog#dlg{border:0;border-radius:14px;padding:22px;max-width:min(640px,calc(100vw - 24px));width:100%;max-height:calc(100vh - 40px);overflow:auto;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog#dlg::backdrop{background:#0a0a1a99;backdrop-filter:blur(2px)}
+.dlgx{position:sticky;top:0;float:right;min-height:40px;padding:0 14px;font-size:22px;margin:-8px -8px 0 0}
+.dlg-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px}.dlg-h h2{margin:0;font-size:24px}.dlg-h .note{flex-basis:100%}
+.kvs{display:grid;gap:2px}.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}.kv span{color:var(--mute)}
+[data-pid]{cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--vio) 45%,transparent);text-underline-offset:3px}
+[data-pid]:hover{color:var(--vio)}
+.gr.click{cursor:pointer;transition:transform .12s,box-shadow .12s}.gr.click:hover{transform:translateY(-2px);box-shadow:0 8px 20px #0000001f}
+.gr .more{margin-top:8px;font-size:13px;font-weight:700;color:var(--vio)}
+.tcbtn{align-self:flex-start;margin-top:4px;background:transparent;border:1px solid var(--vio);color:var(--vio);font-size:14px;min-height:40px}
+.tcbtn:hover{background:var(--vio);color:#fff}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px}
 .card .k{font-size:12px;font-weight:700;color:var(--mute)}
@@ -230,6 +241,7 @@ footer{margin:48px 0 32px}
 <nav class="tabs hide" id="tabs" aria-label="Sections"><div class="wrap"><a href="#rankings">Rankings</a><span class="sep"></span><a href="#team">Team report</a><a href="#moves">Moves</a><a href="#roster">Roster</a><a href="#trade">Trade calculator</a><span class="sep"></span><a href="#rookies">Rookie draft</a><a href="#history">History</a><a href="#drafts">Drafts</a><a href="#players">Top players</a></div></nav>
 <div class="teambar hide" id="teambar"><div class="wrap"><button type="button" id="tprev" aria-label="Previous team">‹</button><label for="tsel">Team</label><select id="tsel"></select><button type="button" id="tnext" aria-label="Next team">›</button><button type="button" id="tmine" class="ghost">My team</button></div></div>
 
+<dialog id="dlg" aria-label="Details"><button type="button" class="dlgx" aria-label="Close" onclick="this.closest('dialog').close()">×</button><div id="dlgbody"></div></dialog>
 <main class="wrap">
  <div id="empty"><h2>No league loaded yet</h2><p>Enter a Sleeper league ID above. It's the long number in your league's web address: sleeper.com/leagues/<b>123456789012345678</b>/team.</p></div>
  <div id="app" class="hide">
@@ -604,7 +616,7 @@ function analyze(raw) {
       const dyn = byV.reduce((a,p,i)=>a + w(i)*p.lv, 0);
       const now = byN.reduce((a,p,i)=>a + w(i)*p.now, 0);
       const ws = byV.slice(0,n).filter(p=>p.a), wv = ws.reduce((a,p)=>a+p.lv,0);
-      t.room[pos] = {dyn, now, top: byV.slice(0,n), nowTop: byN.slice(0,n), age: wv ? ws.reduce((a,p)=>a+p.a*p.lv,0)/wv : null, count: ps.length};
+      t.room[pos] = {list: byV.map((p,i) => ({p, w: w(i)})), st: Math.max(1, (S.slots[pos]||0) + fl[pos]), dyn, now, top: byV.slice(0,n), nowTop: byN.slice(0,n), age: wv ? ws.reduce((a,p)=>a+p.a*p.lv,0)/wv : null, count: ps.length};
     }
   }
   for (const pos of POS) for (const k of ['dyn','now']) {
@@ -746,7 +758,7 @@ function moves(me, A) {
       if (!o) continue;
       o.c.forEach(a => used.add(a)); seenPartner.set(c.t, 1); added++;
       const theyNeed = POS.filter(q => c.t.room[q] && c.t.room[q].nowR > n/2 && o.c.some(a => a.pos === q));
-      buys.push({p: c.p, t: c.t, why: c.why, give: o.c.map(a => a.label), sum: o.sum, fills: theyNeed});
+      buys.push({p: c.p, t: c.t, why: c.why, give: o.c.map(a => a.label), keys: o.c.map(a => a.kind === 'k' ? `k:${a.ref.y}|${a.ref.rd}|${a.ref.orig}` : 'p:' + a.ref.id), sum: o.sum, fills: theyNeed});
     }
   }
   // sells: who to sell and the best buyer
@@ -1073,7 +1085,7 @@ function renderHistory(A) {
   const nm = uid => { const m = HA.list.find(x => x.uid === uid); return m ? m.team.name : ''; };
   const top = HA.adds.filter(a => a.v >= 5).slice(0, 10);
   $('hadds').innerHTML = top.length ? `<thead><tr><th>Player</th><th>Picked up by</th><th>When</th><th>Held</th><th class="num">Starts</th><th class="num">Pts over repl.</th><th class="num">Total</th></tr></thead><tbody>` +
-    top.map(a => `<tr><td><b>${esc(a.n)}</b> <span class="note">${esc(a.pos || '')}</span></td><td>${esc(nm(a.uid))}</td><td>${a.season} wk ${a.week || 0}</td><td>${a.tn ? `${a.tn.weeks} wks${a.tn.still ? ' · still there' : ''}` : (a.kept ? 'still there' : '')}</td><td class="num">${a.tn ? a.tn.starts : ''}</td><td class="num">${a.tn ? f0(a.tn.prod) : ''}</td><td class="num"><b>${f0(a.v)}</b>${a.tn && a.tn.still ? `<div class="note">${f0(a.tn.resid)} of it value now</div>` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td class="empty">No pickups that gave much yet.</td></tr></tbody>';
+    top.map(a => `<tr><td><b data-pid="${esc(a.id)}">${esc(a.n)}</b> <span class="note">${esc(a.pos || '')}</span></td><td>${esc(nm(a.uid))}</td><td>${a.season} wk ${a.week || 0}</td><td>${a.tn ? `${a.tn.weeks} wks${a.tn.still ? ' · still there' : ''}` : (a.kept ? 'still there' : '')}</td><td class="num">${a.tn ? a.tn.starts : ''}</td><td class="num">${a.tn ? f0(a.tn.prod) : ''}</td><td class="num"><b>${f0(a.v)}</b>${a.tn && a.tn.still ? `<div class="note">${f0(a.tn.resid)} of it value now</div>` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td class="empty">No pickups that gave much yet.</td></tr></tbody>';
 }
 // ---------------------------------------------------------------- trade calculator
 // Each piece counts as value x (value / best piece in the deal)^0.4, and a side's 2nd, 3rd... piece (by value)
@@ -1153,9 +1165,53 @@ function renderDrafts(A) {
       `<td>${esc(t.best.n)} <span class="note">${t.best.rd}.${String(t.best.sl).padStart(2,'0')} · ${sg(t.best.diff)}</span></td><td>${t.worst !== t.best ? `${esc(t.worst.n)} <span class="note">${t.worst.rd}.${String(t.worst.sl).padStart(2,'0')} · ${sg(t.worst.diff)}</span>` : ''}</td></tr>`).join('') + '</tbody>';
   const tname = uid => { const t = d.teams.find(x => x.uid === uid); return t ? nm(t) : ''; };
   $('dboard').innerHTML = `<thead><tr><th>Pick</th><th>Team</th><th>Player</th><th>For that team</th><th class="num">Value now</th><th class="num">Result</th><th class="num">vs. slot</th></tr></thead><tbody>` +
-    d.picks.map(p => `<tr><td><b>${p.rd}.${String(p.sl).padStart(2,'0')}</b> <span class="note">#${p.no}</span></td><td>${tname(p.uid)}</td><td><b>${esc(p.n)}</b> <span class="note">${esc(p.pos || '')}</span></td>` +
+    d.picks.map(p => `<tr><td><b>${p.rd}.${String(p.sl).padStart(2,'0')}</b> <span class="note">#${p.no}</span></td><td>${tname(p.uid)}</td><td><b data-pid="${esc(p.id)}">${esc(p.n)}</b> <span class="note">${esc(p.pos || '')}</span></td>` +
       `<td class="note">${p.tn ? tenureText(p.tn, true) : ''}</td><td class="num">${f0((A.PV.V[p.id] && A.PV.V[p.id].lv) || 0)}</td><td class="num"><b>${f0(p.out)}</b></td><td class="num">${sg(p.diff)}</td></tr>`).join('') + '</tbody>';
 }
+// ---------------------------------------------------------------- click-throughs: player cards, room breakdowns, moves -> trade calculator
+function openDlg(html) { $('dlgbody').innerHTML = html; const d = $('dlg'); if (!d.open) d.showModal(); d.scrollTop = 0; }
+function openTrade(a, b, ga, gb) { $('dlg').open && $('dlg').close(); tc = {a: +a, b: +b, ga: ga.filter(Boolean), gb: gb.filter(Boolean)}; goTab('trade'); renderTrade(lastA); }
+function ownerOf(A, pid) { return A.teams.find(t => t.players.some(p => p.id === pid)) || null; }
+function playerCard(pid) {
+  const A = lastA; if (!A) return;
+  const p = A.PV.V[pid] || (A.PV.RV || []).find(r => r.id === pid) || OTH[pid];
+  if (!p) return;
+  const all = Object.values(A.PV.V).sort((a,b) => b.lv - a.lv), rk = all.indexOf(A.PV.V[pid]) + 1;
+  const posAll = all.filter(x => x.p === p.p), prk = posAll.indexOf(A.PV.V[pid]) + 1;
+  const own = ownerOf(A, pid), me = myTeam != null ? A.teams.find(t => t.rid === myTeam) : null;
+  const y = p.y || [], flags = (p.f || '').split(', ').filter(Boolean);
+  const row = (k, v) => v === '' || v == null ? '' : `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const rookie = !A.PV.V[pid] && (A.PV.RV || []).some(r => r.id === pid);
+  let h = `<div class="dlg-h"><span class="pt p${esc(p.p)}">${esc(p.p)}</span><h2>${esc(p.n)}</h2><span class="note">${esc(p.t || '')}${p.a ? ` · age ${Math.floor(p.a)}` : ''}${rookie ? ' · incoming rookie' : ''}</span></div>`;
+  h += flags.length ? `<div style="margin:6px 0 10px">${flags.map(f => `<span class="flag ${f.split(' ')[0]}">${esc(f)}</span>`).join('')}</div>` : '';
+  h += `<div class="kvs">${row('League value', f0(p.lv || 0))}${row('Rank', rk ? `${ord(rk)} overall · ${p.p}${prk}` : '')}${p.v != null ? row('Default SF PPR value', f0(p.v)) : ''}${p.adj != null && Math.abs(p.adj) >= 1 ? row('This league\'s settings', `${p.adj >= 0 ? '+' : ''}${f0(p.adj)}`) : ''}${p.now ? row('Next season', `${p.now.toFixed(1)} pts/wk`) : ''}${p.fsh ? row('Value past next season', `${Math.round(100*p.fsh)}%`) : ''}${y.length && y[0] ? row('Projected season pts (PPR)', y.slice(0, 3).map(v => f0(v || 0)).join(' → ')) : ''}${row('Rostered by', own ? esc(own.name) + (own.rid === myTeam ? ' (you)' : '') : 'free agent')}</div>`;
+  if (p.why) h += `<p class="note" style="margin-top:10px">${esc(p.why)}</p>`;
+  if (own && me && own.rid !== me.rid) h += `<button type="button" class="pri" style="margin-top:12px" data-tc="${me.rid}|${own.rid}||p:${pid}">Build a trade for him</button>`;
+  else if (own && (!me || own.rid === me.rid)) { const other = A.teams.find(t => t.rid !== own.rid); if (other) h += `<button type="button" class="pri" style="margin-top:12px" data-tc="${own.rid}|${other.rid}|p:${pid}|">Shop him in the trade calculator</button>`; }
+  openDlg(h);
+}
+function roomCard(rid, pos) {
+  const A = lastA, t = A.teams.find(x => x.rid === rid); if (!t) return;
+  const r = t.room[pos], n = A.teams.length;
+  const L = r.list || [];
+  let h = `<div class="dlg-h"><span class="pt p${pos}">${pos}</span><h2>${esc(t.name)} ${pos} room</h2><span class="note">${ord(r.nowR)} of ${n} for next season · ${ord(r.dynR)} in dynasty value</span></div>`;
+  h += `<p class="note">The room adds up every ${pos} on the roster, weighted by how often he'd start in this league: teams here start about ${r.st.toFixed(1)} ${pos} a week (own slots plus the usual share of flex${A.S.sf && pos === 'QB' ? ' and superflex' : ''} spots). Starters count in full, the first backup about 30%, then half as much for each one after.</p>`;
+  h += `<table class="stack"><thead><tr><th>Player</th><th class="num">Value</th><th class="num">Weight</th><th class="num">Counts</th><th class="num">Pts/wk</th></tr></thead><tbody>` +
+    (L.map(x => `<tr><td><b data-pid="${esc(x.p.id)}">${esc(x.p.n)}</b> <span class="note">${x.p.a ? Math.floor(x.p.a) : ''}</span></td><td class="num">${f0(x.p.lv)}</td><td class="num">${Math.round(100*x.w)}%</td><td class="num"><b>${f0(x.p.lv*x.w)}</b></td><td class="num">${(x.p.now||0).toFixed(1)}</td></tr>`).join('') || '<tr><td class="empty">No one rostered.</td></tr>') + `</tbody></table>`;
+  const rows = [...A.teams].sort((a,b) => a.room[pos].dynR - b.room[pos].dynR);
+  h += `<h3 style="margin-top:16px">${pos} rooms across the league</h3><table class="stack"><thead><tr><th>Team</th><th class="num">Dynasty</th><th class="num">Next season</th><th>Best ${pos}</th></tr></thead><tbody>` +
+    rows.map(x => `<tr${x === t ? ' class="starter"' : ''}><td><b>${esc(x.name)}</b>${x.rid === myTeam ? '<span class="you">You</span>' : ''}</td><td class="num">${ord(x.room[pos].dynR)} · ${f0(x.room[pos].dyn)}</td><td class="num">${ord(x.room[pos].nowR)} · ${x.room[pos].now.toFixed(1)}</td><td>${x.room[pos].top[0] ? `<span data-pid="${esc(x.room[pos].top[0].id)}">${esc(x.room[pos].top[0].n)}</span>` : ''}</td></tr>`).join('') + '</tbody></table>';
+  openDlg(h);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-room]')) e.target.click(); });
+document.addEventListener('click', e => {
+  const tcb = e.target.closest('[data-tc]');
+  if (tcb) { const [a, b, ga, gb] = tcb.dataset.tc.split('|'), ks = x => (x || '').split(',').map(k => k.replace(/~/g, '|')); openTrade(a, b, ks(ga), ks(gb)); return; }
+  const rm = e.target.closest('[data-room]');
+  if (rm) { const [rid, pos] = rm.dataset.room.split('|'); roomCard(+rid, pos); return; }
+  const pl = e.target.closest('[data-pid]');
+  if (pl && !e.target.closest('button:not([data-pid])')) { playerCard(pl.dataset.pid); }
+});
 // ---------------------------------------------------------------- render
 const bar = (v, max, cls='', min=0) => `<div class="bar ${cls}"><i style="width:${max>min?Math.max(3,100*(v-min)/(max-min)):0}%"></i></div>`;
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1293,7 +1349,7 @@ function render() {
   const all = teams.flatMap(t => t.players.filter(p=>POS.includes(p.p)).map(p => ({...p, team: t.name, mine: t.rid === myTeam}))).sort((a,b)=>b.lv-a.lv).slice(0,40);
   const top = all.length ? all[0].lv : 1;
   $('leaders').innerHTML = `<thead><tr><th>#</th><th>Player</th><th>Pos</th><th>Age</th><th>Owner</th><th class="num">League value</th><th class="num">vs default</th></tr></thead><tbody>` +
-    all.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.n)}</b> <span class="note">${esc(p.t)}</span></td><td>${p.p}</td><td>${p.a?Math.floor(p.a):''}</td><td>${esc(p.team)}${p.mine?'<span class="you">You</span>':''}</td><td class="num"><span class="vbar"><i style="width:${Math.round(70*p.lv/top)}px"></i><b>${f0(p.lv)}</b></span></td><td class="num ${p.adj>3?'good':p.adj<-3?'bad':''}">${p.adj>=0?'+':''}${f0(p.adj)}</td></tr>`).join('') + '</tbody>';
+    all.map((p,i)=>`<tr><td>${i+1}</td><td><b data-pid="${esc(p.id)}">${esc(p.n)}</b> <span class="note">${esc(p.t)}</span></td><td>${p.p}</td><td>${p.a?Math.floor(p.a):''}</td><td>${esc(p.team)}${p.mine?'<span class="you">You</span>':''}</td><td class="num"><span class="vbar"><i style="width:${Math.round(70*p.lv/top)}px"></i><b>${f0(p.lv)}</b></span></td><td class="num ${p.adj>3?'good':p.adj<-3?'bad':''}">${p.adj>=0?'+':''}${f0(p.adj)}</td></tr>`).join('') + '</tbody>';
   show(tab, false);
   $('foot').innerHTML = `Values from the dynasty model (stats through week ${D.thru}, ${D.season}; consensus ${esc(D.consensus_date)}; built ${esc(D.generated)}). ${D.dynasty_url ? `<a href="${esc(D.dynasty_url)}">Dynasty rankings page</a>. ` : ''}Pick consensus from FantasyPros via DynastyProcess (${esc(D.picks.scrape_date)}). Kickers, defenses and IDP get no value. Scoring adjustments use each player's per-game stats from the last two seasons, so threshold bonuses are approximate and long-TD bonuses are ignored.`;
 }
@@ -1312,25 +1368,26 @@ function renderTeam(t, A) {
   $('tadv').innerHTML = t.adv.map(s=>`<li>${s}</li>`).join('');
   const grade = r => { const q = n > 1 ? 1 - (r-1)/(n-1) : 1; return q >= .8 ? 'A' : q >= .6 ? 'B' : q >= .4 ? 'C' : q >= .2 ? 'D' : 'F'; };
   $('tpos').innerHTML = POS.map(pos => { const r = t.room[pos], gN = grade(r.nowR), gD = grade(r.dynR); const pc = x => n > 1 ? Math.max(4, 100*(1-(x-1)/(n-1))) : 100;
-    return `<div class="gr"><div class="hd"><span class="pos">${pos}</span><span class="letter g${gN}">${gN}</span></div>
+    return `<div class="gr click" data-room="${t.rid}|${pos}" role="button" tabindex="0" title="See how this room is graded"><div class="hd"><span class="pos">${pos}</span><span class="letter g${gN}">${gN}</span></div>
      <div class="row">Next season · ${ord(r.nowR)}</div><div class="bar a"><i style="width:${pc(r.nowR)}%"></i></div>
      <div class="row">Dynasty · ${ord(r.dynR)} <span class="g${gD}" style="font-weight:700">(${gD})</span>${r.age ? ` · age ${r.age.toFixed(1)}` : ''}</div><div class="bar"><i style="width:${pc(r.dynR)}%"></i></div>
-     <div class="names">${r.top.map(p=>esc(p.n)).join(', ') || '<span class="empty">no one rostered</span>'}</div></div>`; }).join('');
+     <div class="names">${r.top.map(p=>esc(p.n)).join(', ') || '<span class="empty">no one rostered</span>'}</div><div class="more">Why this grade ›</div></div>`; }).join('');
   // track record from league history
   const HM = A.HA ? A.HA.list.find(m => m.team === t) : null;
   $('trackbox').classList.toggle('hide', !HM);
   if (HM) { $('tgrade').innerHTML = `<span class="note">GM grade </span><span class="letterbig g${HM.grade}">${HM.grade}</span>`; $('ttrack').innerHTML = trackInsights(HM, A.HA).map(x => `<li>${x}</li>`).join(''); }
   // moves
   const M = moves(t, A);
-  const nm = p => `${esc(p.n)} <span class="note">${p.p}${p.a ? ', ' + Math.floor(p.a) : ''}</span>`;
+  const nm = p => `<span data-pid="${esc(p.id)}">${esc(p.n)}</span> <span class="note">${p.p}${p.a ? ', ' + Math.floor(p.a) : ''}</span>`;
+  const others0 = me => A.teams.find(x => x.rid !== me.rid) || me;
   $('mvh').textContent = mine ? 'Moves for your team' : `Potential moves for ${t.name}`;
   $('mvnote').textContent = `${M.contend ? 'Plan: contend. Targets are players who start for this team next season, offered for bench pieces and future picks.' : 'Plan: build for later. Targets are young players on teams in win-now mode, paid for with aging starters.'} Offers match league-adjusted value; 2-for-1 deals add about 15% because the side getting the best player usually wins. Treat them as opening offers.`;
   $('mvbuy').innerHTML = M.buys.length ? M.buys.map(b => `<div class="card"><span class="k">${b.p.p} upgrade · from ${esc(b.t.name)}</span><span class="big">${nm(b.p)} <span class="vtag">${f0(b.p.lv)}</span></span><span class="why">${b.why[0].toUpperCase() + b.why.slice(1)}.${b.fills.length ? ` Your offer also fills their ${b.fills.join('/')} need.` : ''}</span>
-    <div class="swap"><div><b>You get</b><span class="g">${esc(b.p.n)}</span></div><div><b>You give · ${f0(b.sum)}</b>${b.give.join('<br>')}</div></div></div>`).join('') : '<p class="empty">No clear upgrade fits right now. The weakest rooms are already in the top half, or there\'s no surplus to pay with.</p>';
+    <div class="swap"><div><b>You get</b><span class="g">${esc(b.p.n)}</span></div><div><b>You give · ${f0(b.sum)}</b>${b.give.join('<br>')}</div></div><button type="button" class="tcbtn" data-tc="${t.rid}|${b.t.rid}|${b.keys.join(',').replace(/\|/g, '~')}|p:${b.p.id}">Open in trade calculator ›</button></div>`).join('') : '<p class="empty">No clear upgrade fits right now. The weakest rooms are already in the top half, or there\'s no surplus to pay with.</p>';
   $('mvsell').innerHTML = M.sells.length ? M.sells.map(x => `<div class="card"><span class="k">Sell</span><span class="big">${nm(x.p)} <span class="vtag">${f0(x.p.lv)}</span></span><span class="why">${x.why}.</span>
-    <div class="swap"><div><b>Best buyer</b>${x.b ? `${esc(x.b.name)}<div class="note">${x.b.outlook}, ${x.p.p} room ${ord(x.b.room[x.p.p].nowR)}</div>` : 'any contender'}</div><div><b>Ask for</b>${x.ask}</div></div></div>`).join('') : '<p class="empty">No obvious sells. No aging or overpriced pieces stand out.</p>';
+    <div class="swap"><div><b>Best buyer</b>${x.b ? `${esc(x.b.name)}<div class="note">${x.b.outlook}, ${x.p.p} room ${ord(x.b.room[x.p.p].nowR)}</div>` : 'any contender'}</div><div><b>Ask for</b>${x.ask}</div></div><button type="button" class="tcbtn" data-tc="${t.rid}|${(x.b || others0(t)).rid}|p:${x.p.id}|">Open in trade calculator ›</button></div>`).join('') : '<p class="empty">No obvious sells. No aging or overpriced pieces stand out.</p>';
   $('fanote').textContent = M.contend ? 'Best unrostered players by projected points next season.' : 'Best unrostered players by dynasty value.';
-  $('mvfa').innerHTML = M.waivers.length ? `<thead><tr><th>Player</th><th>Pos</th><th class="num">Value</th><th class="num">Pts/wk</th></tr></thead><tbody>` + M.waivers.map(p => `<tr><td><b>${esc(p.n)}</b> <span class="note">${esc(p.t)}${p.a ? ' · ' + Math.floor(p.a) : ''}</span>${(p.f||'').split(', ').filter(Boolean).map(f=>`<span class="flag ${f.split(' ')[0]}">${esc(f)}</span>`).join('')}</td><td>${p.p}</td><td class="num">${f0(p.lv)}</td><td class="num">${f1(p.now)}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td class="empty">Nobody the model values is on waivers.</td></tr></tbody>';
+  $('mvfa').innerHTML = M.waivers.length ? `<thead><tr><th>Player</th><th>Pos</th><th class="num">Value</th><th class="num">Pts/wk</th></tr></thead><tbody>` + M.waivers.map(p => `<tr><td><b data-pid="${esc(p.id)}">${esc(p.n)}</b> <span class="note">${esc(p.t)}${p.a ? ' · ' + Math.floor(p.a) : ''}</span>${(p.f||'').split(', ').filter(Boolean).map(f=>`<span class="flag ${f.split(' ')[0]}">${esc(f)}</span>`).join('')}</td><td>${p.p}</td><td class="num">${f0(p.lv)}</td><td class="num">${f1(p.now)}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td class="empty">Nobody the model values is on waivers.</td></tr></tbody>';
   // roster grouped by position
   const st = new Set(t.startNow.map(p=>p.id));
   const groups = [...POS, 'Other'];
@@ -1340,7 +1397,7 @@ function renderTeam(t, A) {
     const ps = t.players.filter(p => g === 'Other' ? !POS.includes(p.p) : p.p === g).sort((a,b)=>b.lv-a.lv || (b.now||0)-(a.now||0));
     if (!ps.length) continue;
     h += `<tr class="grp"><td colspan="6">${g} · ${ps.length}${g !== 'Other' ? ` · grade ${grade(t.room[g].nowR)} now, ${grade(t.room[g].dynR)} dynasty` : ''}</td></tr>`;
-    h += ps.map(p => `<tr class="${st.has(p.id)?'starter':''}"><td><b>${esc(p.n)}</b> <span class="note">${esc(p.t)}${t.taxi.has(p.id)?' · taxi':''}</span>${(p.f||'').split(', ').filter(Boolean).map(f=>`<span class="flag ${f.split(' ')[0]}">${esc(f)}</span>`).join('')}</td><td>${esc(p.p)}</td><td>${p.a?Math.floor(p.a):''}</td><td class="num">${BY[p.id] ? `<span class="vbar"><i style="width:${Math.round(60*p.lv/top)}px"></i><b>${f0(p.lv)}</b></span>` : '—'}</td><td class="num">${BY[p.id]?f1(p.now):''}</td><td class="why">${esc(p.why||'')}</td></tr>`).join('');
+    h += ps.map(p => `<tr class="${st.has(p.id)?'starter':''}"><td><b data-pid="${esc(p.id)}">${esc(p.n)}</b> <span class="note">${esc(p.t)}${t.taxi.has(p.id)?' · taxi':''}</span>${(p.f||'').split(', ').filter(Boolean).map(f=>`<span class="flag ${f.split(' ')[0]}">${esc(f)}</span>`).join('')}</td><td>${esc(p.p)}</td><td>${p.a?Math.floor(p.a):''}</td><td class="num">${BY[p.id] ? `<span class="vbar"><i style="width:${Math.round(60*p.lv/top)}px"></i><b>${f0(p.lv)}</b></span>` : '—'}</td><td class="num">${BY[p.id]?f1(p.now):''}</td><td class="why">${esc(p.why||'')}</td></tr>`).join('');
   }
   $('troster').innerHTML = h + '</tbody>';
   const tn = rid => (teams.find(x=>x.rid===rid)||{}).name || `Team ${rid}`;
