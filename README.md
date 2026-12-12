@@ -19,7 +19,7 @@ It loads the league live from Sleeper's public API (no login), including up to s
   with this season's actual PPG.
 - **Lineup**: the best lineup for this week from the weekly projections, filling the league's own slots
   (flex and superflex included), compared with the lineup currently set in Sleeper, with start/sit calls
-  and reasons (injury, matchup, team total, weather).
+  and reasons (injury, matchup, team total, weather). Players whose game already kicked off show their actual points from Sleeper (league scoring) and are locked in place.
 - **Trade calculator**, **Rookie draft**, **History** (trades judged over each player's time on the
   team, pickups, GM grades) and **Drafts** (grades for each past draft).
 
