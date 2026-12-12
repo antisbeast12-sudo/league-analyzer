@@ -227,7 +227,7 @@ footer{margin:48px 0 32px}
   <nav class="steps" aria-label="Start here"><b>Start here</b><a href="#rankings"><i>1</i>See the rankings</a><a href="#team"><i>2</i>Your team report</a><a href="#moves"><i>3</i>Moves to make</a><a href="#trade"><i>4</i>Check a trade</a></nav>
  </div>
 </div>
-<nav class="tabs hide" id="tabs" aria-label="Sections"><div class="wrap"><a href="#rankings">Rankings</a><span class="sep"></span><a href="#team">Team report</a><a href="#moves">Moves</a><a href="#roster">Roster</a><a href="#trade">Trade calculator</a><span class="sep"></span><a href="#picks">Pick values</a><a href="#rookies">Rookie draft</a><a href="#history">History</a><a href="#drafts">Drafts</a><a href="#players">Top players</a></div></nav>
+<nav class="tabs hide" id="tabs" aria-label="Sections"><div class="wrap"><a href="#rankings">Rankings</a><span class="sep"></span><a href="#team">Team report</a><a href="#moves">Moves</a><a href="#roster">Roster</a><a href="#trade">Trade calculator</a><span class="sep"></span><a href="#rookies">Rookie draft</a><a href="#history">History</a><a href="#drafts">Drafts</a><a href="#players">Top players</a></div></nav>
 <div class="teambar hide" id="teambar"><div class="wrap"><button type="button" id="tprev" aria-label="Previous team">‹</button><label for="tsel">Team</label><select id="tsel"></select><button type="button" id="tnext" aria-label="Next team">›</button><button type="button" id="tmine" class="ghost">My team</button></div></div>
 
 <main class="wrap">
@@ -277,7 +277,7 @@ footer{margin:48px 0 32px}
    <div class="panel" style="padding:6px 12px"><div class="scroll"><table id="troster" class="stack"></table></div></div>
   </section>
 
-  <section id="s-picks">
+  <section id="s-picks" hidden>
    <h2>Draft pick values</h2>
    <p class="sub" id="picknote"></p>
    <div class="panel" style="padding:6px 12px"><div class="scroll"><table id="pickgrid"></table></div></div>
@@ -1206,7 +1206,7 @@ const quadRO = new ResizeObserver(drawQuad); quadRO.observe($('quad'));
 function pickTeam(rid) { selTeam = rid; render(); goTab('team'); }
 
 // ---------------------------------------------------------------- tabs: one section at a time, routed on the hash
-const TABS = ['rankings','team','moves','roster','trade','picks','rookies','history','drafts','players'];
+const TABS = ['rankings','team','moves','roster','trade','rookies','history','drafts','players'];
 const TEAM_TABS = new Set(['team','moves','roster']);
 const TAB_NAME = {rankings:'Rankings', team:'Team report', moves:'Moves', roster:'Roster', trade:'Trade calculator', picks:'Pick values', rookies:'Rookie draft', history:'History', drafts:'Drafts', players:'Top players'};
 let tab = 'rankings';
